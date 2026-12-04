@@ -13,19 +13,24 @@ second editor anywhere would be the mistake.
 
 # Next Steps / Handover
 
-## 🎨 Report banner + clipboard/search batch — builds `2026-12-04a` / `b` (SHIPPED)
+## 🎨 Report banner + clipboard/search batch — builds `2026-12-04a`…`c` (SHIPPED)
 
-Two deploys, both live on Vercel and hashed byte-identical to the tested tree.
+Three deploys, all live on Vercel and hashed byte-identical to the tested tree.
 
-**`2026-12-04a` — polished report banner.** `generateDefectPDF`'s `drawBand` is
-now a two-brand masthead in the app-splash style: Creation Homes company card +
-the EZ Defect Manager software mark (light-blue "EZ" tile + stacked
-"Defect / Manager" wordmark) on the left; "DEFECT REPORT" / date / item-count
-pill on the right; a vertical navy gradient (sliced, since jsPDF has no gradient
-fill) with a light-blue hairline. The "Status / Address / Contractor" filter
-line that used to sit under the band is **removed** (the status-count pills
-already say what's in the report). Covered by `tests/banner.mjs` (renders the
-real PDF; 7 checks fail on the old banner).
+**`2026-12-04c` — report banner (FINAL design).** `generateDefectPDF`'s
+`drawBand` is a flat-navy masthead with a gold base bar (from a reference Spiro
+drew): Creation Homes card on the left; a small "DEFECT REPORT" eyebrow over the
+job ADDRESS as the big title (`bannerTitle` — the single job's address, else
+"<n> jobs"), date beneath; a GOLD circle with the defect count; and a "POWERED
+BY" credit with the EZ tile + "Defect Manager" on the right. The title auto-fits
+to ≤2 lines; the circle scales. This replaced two earlier attempts the same day:
+`a` was a two-brand gradient masthead (Spiro: gradient "a bit choppy", and
+"Defect Manager" + "Defect Report" said the same thing twice). The flat fill and
+the address-as-title fixed both. The "Status / Address / Contractor" filter line
+under the band stays **removed**, and the contents page dropped its "Summary Of
+Defects For <address>" heading (the address now leads the band). Covered by
+`tests/banner.mjs`; the band is 40mm + a 2.2mm gold bar, so body/content starts
+at y=48 and the contents table at TOP_FIRST=54.
 
 **`2026-12-04b` — clipboard + search.** Three things, covered by
 `tests/clipcopy.mjs`:
