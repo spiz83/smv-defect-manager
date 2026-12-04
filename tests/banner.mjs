@@ -122,21 +122,26 @@ if (pdfB64) {
   const bandStr = band.map(i => i.str).join(' ').replace(/\s+/g, ' ');
   console.log('\n--- band text (y>=' + BAND_Y + ') ---\n' + bandStr + '\n---');
 
-  // ── the SOFTWARE mark is in the band (each of these is absent from the
-  //    old banner, which carried only the company logo + "DEFECT REPORT") ──
+  // ── the masthead carries: the "DEFECT REPORT" eyebrow, the JOB ADDRESS as
+  //    the big title, the gold defect-count circle, and a "POWERED BY" credit
+  //    with the EZ tile + "Defect Manager". Each is absent from the old banner.
   const bandHas = (s) => band.some(i => i.str.includes(s));
-  check('the EZ software tile is drawn in the band', bandHas('EZ'), '');
-  check('…with the "Defect" wordmark line', bandHas('Defect'), '');
-  check('…and the "Manager" wordmark line', bandHas('Manager'), '');
-  check('the report title "DEFECT REPORT" is in the band',
-    /DEFECT\s*REPORT/.test(bandStr), '');
-  check('the item-count pill is in the band',
-    /\d+\s*(ITEMS?|DEFECTS?)/i.test(bandStr), bandStr.match(/\d+\s*\w+/)?.[0] || '');
+  // Letter-spaced labels (the eyebrow, "POWERED BY", "DEFECTS") come back from
+  // pdfjs as separate glyphs, so compare against a space-stripped copy.
+  const tight = bandStr.replace(/\s+/g, '');
+  check('the "DEFECT REPORT" eyebrow is in the band', /DEFECTREPORT/.test(tight), '');
+  check('the job ADDRESS is the big title (not a buried "Address:" line)',
+    /Skylark/.test(bandStr), bandStr.match(/Lot[^·]*Skylark[^·]*/)?.[0] || '');
+  check('the gold circle shows the defect COUNT + "DEFECTS"',
+    /2DEFECTS/.test(tight), tight.match(/\d?DEFECTS?/)?.[0] || '');
+  check('a "POWERED BY" credit is present', /POWEREDBY/.test(tight), '');
+  check('…with the EZ tile', bandHas('EZ'), '');
+  check('…and the "Defect Manager" name', bandHas('Defect') && bandHas('Manager'), '');
 
-  // "Manager" must be the BAND wordmark, not just the page footer
+  // "Manager" must be the BAND credit, not just the page footer
   // ("EZ Defect Manager · Defect Report" at the very bottom, y ~ 21pt).
   const mgr = all.filter(i => i.str.includes('Manager'));
-  check('the "Manager" wordmark sits in the band, not only the footer',
+  check('the "Manager" credit sits in the band, not only the footer',
     mgr.some(i => i.y >= BAND_Y), 'ys=' + JSON.stringify(mgr.map(i => Math.round(i.y))));
 
   // ── the removed filter-summary line is GONE (present on the old banner) ──
@@ -144,7 +149,7 @@ if (pdfB64) {
     !/Status:\s*open/i.test(flat), '');
   check('no "Contractor: …" summary line under the logo',
     !/Contractor:\s*Carpenter/i.test(flat), '');
-  check('no "Address: …" summary line under the logo',
+  check('no "Address: …" prefixed summary line (the address is the title now)',
     !/Address:\s*Lot/i.test(flat), '');
 
   // the status-count pills (a different, kept element) still summarise the mix

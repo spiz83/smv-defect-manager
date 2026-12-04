@@ -16577,83 +16577,110 @@
             const ink = (c) => doc.setTextColor(c[0], c[1], c[2]);
 
             // ── header band ──────────────────────────────────────────
-            // A two-brand masthead (Spiro 2026-12-04: "make the banner look
-            // awesome, polished — feature this style", with the app splash as
-            // the reference). The COMPANY mark (Creation Homes, navy-on-white
-            // card) and the SOFTWARE mark (EZ Defect Manager — the splash's
-            // light-blue "EZ" tile and stacked "Defect / Manager" wordmark) sit
-            // on the left; the report's own identity — title, date, and an
-            // item-count pill — on the right. It is drawn on a vertical navy
-            // gradient (faked with slices; jsPDF has no gradient fill) finished
-            // with a light-blue hairline. The EZ mark and all type are VECTOR,
-            // so the header prints crisp at any size and never waits on an
-            // image — a dead logo fetch just falls back to the wordmark.
+            // The report masthead (Spiro 2026-12-04, from a reference he drew).
+            // Flat navy with a gold base bar — no gradient, so nothing can band.
+            // Left: the Creation Homes company card. Middle: a small "DEFECT
+            // REPORT" eyebrow over the report's SUBJECT as the big title (the
+            // job address, or "<n> jobs"), with the date under it. A gold circle
+            // carries the defect COUNT. Far right, past a divider: a "POWERED
+            // BY" credit with the EZ tile + "Defect Manager".
             //
-            // The old "Status / Address / Contractor" filter line that used to
-            // sit directly under the band is gone (Spiro 2026-12-04: "don't
-            // need this passage directly below the logo") — the status-count
-            // pills below already say what the report contains.
+            // This resolves the earlier redundancy (Spiro: "no point having
+            // Defect Manager and then another line saying Defect Report") — the
+            // big title is now the job, "DEFECT REPORT" is a quiet label, and
+            // the app name appears once as the credit. Everything but the logo
+            // is vector, so it prints crisp and never waits on the image.
             const logo = await reportLogo();
-            const BLUE = [144, 191, 233];                      // #90BFE9 — splash tile
-            const GTOP = [36, 64, 111], GBOT = [21, 39, 72];   // #24406F → #152748 splash gradient
-            const drawBand = (subtitle, count) => {
-                const BAND = 33;
-                // Vertical gradient, approximated with thin horizontal slices.
-                const slices = 48;
-                for (let i = 0; i < slices; i++) {
-                    const t = i / (slices - 1);
-                    fill([0, 1, 2].map(k => Math.round(GTOP[k] + (GBOT[k] - GTOP[k]) * t)));
-                    doc.rect(0, (BAND / slices) * i, pageW, BAND / slices + 0.35, 'F');
-                }
-                fill(BLUE); doc.rect(0, BAND, pageW, 1.2, 'F');  // light-blue accent hairline
+            const BLUE = [144, 191, 233];     // #90BFE9 — EZ tile
+            const NAVYBG = [31, 48, 92];      // flat band navy
+            const GOLD = [224, 168, 41], GOLDINK = [26, 42, 82];
+            const EYEBROW = [128, 158, 205], DATEC = [168, 184, 214], DIV = [73, 94, 140];
 
-                // ── LEFT: company logo on a white card ──
-                let x = M;
+            // The report's subject line: the single job's address, else "<n>
+            // jobs". Used as the big title in the band.
+            const bannerTitle = (() => {
+                const ids = [...new Set(list.map(d => d.addressId))];
+                if (ids.length === 1) { const a = db.getAddress(ids[0]); if (a) return formatAddress(a); }
+                if (ids.length > 1) return ids.length + ' jobs';
+                return 'Defect Report';
+            })();
+            const bannerCount = list.length;
+
+            const drawBand = (titleText, count) => {
+                const BAND = 40;
+                fill(NAVYBG); doc.rect(0, 0, pageW, BAND, 'F');
+                fill(GOLD); doc.rect(0, BAND, pageW, 2.2, 'F');   // gold base bar
+
+                // ── LEFT: company logo on a white card (wordmark if it's dead) ──
+                let titleX = M;
                 if (logo) {
-                    const lw = 36, lh = lw * (LOGO_H / LOGO_W);  // keep the aspect
-                    const cardW = lw + 7, cardH = lh + 6;
-                    const cy = (BAND - cardH) / 2;
-                    fill([255, 255, 255]); doc.roundedRect(x, cy, cardW, cardH, 2.4, 2.4, 'F');
-                    try { doc.addImage(logo, 'PNG', x + 3.5, cy + 3, lw, lh); } catch (e) {}
-                    x += cardW + 7.5;
+                    const lw = 30, lh = lw * (LOGO_H / LOGO_W);
+                    const cardW = lw + 7, cardH = lh + 6, cy = (BAND - cardH) / 2;
+                    fill([255, 255, 255]); doc.roundedRect(M, cy, cardW, cardH, 2.4, 2.4, 'F');
+                    try { doc.addImage(logo, 'PNG', M + 3.5, cy + 3, lw, lh); } catch (e) {}
+                    titleX = M + cardW + 8;
                 } else {
                     doc.setFont('helvetica', 'bold'); doc.setFontSize(14); ink([255, 255, 255]);
-                    doc.text('CREATION HOMES', x, 18); x += 58;
+                    doc.text('CREATION HOMES', M, BAND / 2); titleX = M + 56;
                 }
+                stroke(DIV); doc.setLineWidth(0.3); doc.line(titleX - 4, 8, titleX - 4, BAND - 8);
 
-                // ── LEFT: software mark — EZ tile + "Defect / Manager" ──
-                const ES = 12.5, ety = (BAND - ES) / 2;
-                fill(BLUE); doc.roundedRect(x, ety, ES, ES, 2.9, 2.9, 'F');
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(14); ink(GBOT);
-                doc.text('EZ', x + ES / 2, ety + ES / 2 + 1.9, { align: 'center' });
-                const wx = x + ES + 3.6;
-                ink([255, 255, 255]); doc.setFontSize(13);
-                doc.setFont('helvetica', 'bold');   doc.text('Defect',  wx, BAND / 2 - 0.4);
-                doc.setFont('helvetica', 'normal');  doc.text('Manager', wx, BAND / 2 + 4.9);
+                // ── FAR RIGHT: "POWERED BY" + EZ tile + "Defect Manager" ──
+                const ES = 8.5, pwGap = 2.6;
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+                const wmW = Math.max(doc.getTextWidth('Defect'), doc.getTextWidth('Manager'));
+                const pwX = pageW - M - (ES + pwGap + wmW);
+                doc.setFontSize(6.6); ink(EYEBROW); doc.setCharSpace(0.6);
+                doc.text('POWERED BY', pwX, 14); doc.setCharSpace(0);
+                fill(BLUE); doc.roundedRect(pwX, 16.5, ES, ES, ES * 0.22, ES * 0.22, 'F');
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(ES * 1.05); ink(GOLDINK);
+                doc.text('EZ', pwX + ES / 2, 16.5 + ES / 2 + ES * 0.16, { align: 'center' });
+                const wmX = pwX + ES + pwGap; ink([255, 255, 255]); doc.setFontSize(10);
+                doc.setFont('helvetica', 'bold'); doc.text('Defect', wmX, 20);
+                doc.setFont('helvetica', 'normal'); doc.text('Manager', wmX, 24.8);
+                stroke(DIV); doc.line(pwX - 6, 8, pwX - 6, BAND - 8);
 
-                // ── RIGHT: report title, date, item-count pill ──
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(17); ink([255, 255, 255]);
-                doc.setCharSpace(0.4);
-                doc.text('DEFECT REPORT', pageW - M, 13.5, { align: 'right' });
+                // ── GOLD count circle (left of the powered-by divider) ──
+                const r = 10.5, ccx = pwX - 6 - 6 - r, ccy = BAND / 2;
+                fill(GOLD); doc.circle(ccx, ccy, r, 'F');
+                ink(GOLDINK);
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(19);
+                doc.text(String(count), ccx, ccy + 0.5, { align: 'center' });
+                doc.setFontSize(6); doc.setCharSpace(0.5);
+                doc.text(count === 1 ? 'DEFECT' : 'DEFECTS', ccx, ccy + 6, { align: 'center' });
                 doc.setCharSpace(0);
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(9); ink([191, 206, 230]);
-                doc.text(niceDate, pageW - M, 19.6, { align: 'right' });
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
-                const ctxt = (count || '').toUpperCase();
-                const pw = doc.getTextWidth(ctxt) + 8, ph = 6.6, pxp = pageW - M - pw, pyp = 22.2;
-                fill(BLUE); doc.roundedRect(pxp, pyp, pw, ph, 1.8, 1.8, 'F');
-                ink(GBOT); doc.text(ctxt, pxp + pw / 2, pyp + 4.5, { align: 'center' });
 
-                // Optional band subtitle (e.g. "Contents"), muted, lower-left.
-                if (subtitle) {
-                    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); ink([150, 168, 200]);
-                    doc.text(subtitle, M, BAND - 2.4);
+                // ── MIDDLE: eyebrow + big title + date, fit to the gap ──
+                const maxW = (ccx - r - 6) - titleX;
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(9); ink(EYEBROW); doc.setCharSpace(0.8);
+                doc.text('DEFECT REPORT', titleX, 14); doc.setCharSpace(0);
+                // Largest size (18→12) that wraps to ≤2 lines; else truncate.
+                let size = 18, lines = [String(titleText)];
+                doc.setFont('helvetica', 'bold');
+                for (const s of [18, 17, 16, 15, 14, 13, 12]) {
+                    doc.setFontSize(s);
+                    const ls = doc.splitTextToSize(String(titleText), maxW);
+                    if (ls.length <= 2) { size = s; lines = ls; break; }
+                    size = 12; lines = ls;
                 }
-                return BAND + 1.2;
+                if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; }
+                doc.setFontSize(size); ink([255, 255, 255]);
+                if (lines.length === 1) {
+                    doc.text(lines[0], titleX, 24);
+                    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); ink(DATEC);
+                    doc.text(niceDate, titleX, 31.5);
+                } else {
+                    doc.text(lines[0], titleX, 21.5);
+                    doc.text(lines[1], titleX, 21.5 + size * 0.42);
+                    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); ink(DATEC);
+                    doc.text(niceDate, titleX, 21.5 + size * 0.42 + 6);
+                }
+                doc.setLineWidth(0.2);   // restore for the body's table rules
+                return BAND + 2.2;
             };
-            drawBand('', list.length + (list.length === 1 ? ' defect' : ' defects'));
+            drawBand(bannerTitle, bannerCount);
 
-            let y = 42;
+            let y = 48;
 
             // ── status summary pills ─────────────────────────────────
             const counts = { open: 0, pending: 0, completed: 0 };
@@ -16894,7 +16921,7 @@
                     { k: 'rect', w: 21, t: 'Rectified', a: 'center' },
                 ];
                 const LH = 3.1, ROWPAD = 2.2, HEADH = 7, SUBH = 6.4;
-                const TOP_FIRST = 46, TOP_REST = M + 6, BOTTOM = pageH - 16;
+                const TOP_FIRST = 54, TOP_REST = M + 6, BOTTOM = pageH - 16;
                 doc.setFontSize(7.5);
                 // ── ADDRESS SUBHEADERS (Spiro 2026-10-22) ────────────────
                 // "I have selected MULTIPLE addresses… I get that it is ideal
@@ -16970,12 +16997,11 @@
                 doc.setPage(tp);
                 // Page 1 of the contents carries the same masthead, so the
                 // document opens on something that says whose report it is.
-                drawBand('Contents', toc.length + (toc.length === 1 ? ' item' : ' items'));
-                const heading = (opts.addressIds && opts.addressIds.length === 1)
-                    ? 'Summary Of Defects For ' + formatAddress(db.getAddress(opts.addressIds[0]))
-                    : 'Summary Of Defects';
+                drawBand(bannerTitle, bannerCount);
+                // The job is already the band's big title, so the heading no
+                // longer repeats the address.
                 doc.setFont('helvetica', 'bold'); doc.setFontSize(12); ink(INK);
-                doc.text(doc.splitTextToSize(heading, contentW)[0], M, 40);
+                doc.text('Summary Of Defects', M, 48);
                 let ty = drawHead(TOP_FIRST);
                 wrapped.forEach((w) => {
                     if (ty + w.h > BOTTOM) {
@@ -17321,7 +17347,7 @@
         window.isBusyEditing = isBusyEditing;
 
         // Build stamp — keep in step with the sw.js CACHE string on every deploy.
-        const APP_VERSION = '2026-12-04b';
+        const APP_VERSION = '2026-12-04c';
 
         // "Refresh / get latest version" — a manual escape hatch to force the
         // newest deploy (cache-busts the URL) if the auto-update hasn't kicked
@@ -17419,7 +17445,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- bump ?v= on every cloud-sync.js change so phones don't run a stale cached copy -->
-    <script src="cloud-sync.js?v=2026-12-04b"></script>
+    <script src="cloud-sync.js?v=2026-12-04c"></script>
     <!-- Service worker: precaches the app shell so the app OPENS with no signal,
          and auto-applies new versions (reload once when a new worker takes over). -->
     <script>
