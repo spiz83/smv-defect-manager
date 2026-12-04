@@ -13,6 +13,43 @@ second editor anywhere would be the mistake.
 
 # Next Steps / Handover
 
+## 🎨 Report banner + clipboard/search batch — builds `2026-12-04a` / `b` (SHIPPED)
+
+Two deploys, both live on Vercel and hashed byte-identical to the tested tree.
+
+**`2026-12-04a` — polished report banner.** `generateDefectPDF`'s `drawBand` is
+now a two-brand masthead in the app-splash style: Creation Homes company card +
+the EZ Defect Manager software mark (light-blue "EZ" tile + stacked
+"Defect / Manager" wordmark) on the left; "DEFECT REPORT" / date / item-count
+pill on the right; a vertical navy gradient (sliced, since jsPDF has no gradient
+fill) with a light-blue hairline. The "Status / Address / Contractor" filter
+line that used to sit under the band is **removed** (the status-count pills
+already say what's in the report). Covered by `tests/banner.mjs` (renders the
+real PDF; 7 checks fail on the old banner).
+
+**`2026-12-04b` — clipboard + search.** Three things, covered by
+`tests/clipcopy.mjs`:
+- 📋 Copy to clipboard LEADS with a subject line
+  `Defect Report - <Contractor/Trade> - <Address>` (`copyReportSubject`).
+- After a copy it OFFERS to mark the copied OPEN defects "Booked in"
+  (Open → Pending) — asks first, leaves Pending/Completed alone (`offerBookedIn`,
+  threaded through `writeToClipboard`/`fallbackCopyToClipboard` via an `after`
+  success callback).
+- Supplier SEARCH labels show the relevant trade word ("Costas Plumbing —
+  Plumber"), not the first raw CH line item. `friendlyTradeOf(c)` prefers an
+  actual trade-placeholder name found anywhere in the sub's `trades` (longest
+  first, so "Roof Plumber" beats "Plumber"); it's used at every combo label
+  site, NOT in the report grouping/key functions (`defectTradeKey`,
+  `formatDefectEmailLine`) which deliberately keep the raw first trade.
+
+**⏳ WAITING ON SPIRO — Roof Plumber + mis-filed trades.**
+`supabase/FIX_roof_plumber_and_trades.sql` adds a "Roof Plumber" trade
+placeholder and flips any trade that's mis-filed under Contractors. The app only
+READS `is_trade_placeholder`, so this must be run by hand in Supabase (shared
+with CH Tracker). The script is diagnostic-first and every write has its UNDO
+beside it — run STEP 0, read it, then STEP 1/2. I can't see the live data from
+here, so STEP 0c lists the mis-filed candidates for you to pick from.
+
 ## 🧠 MEMORY — Phase 1 shipped, Phase 2 waiting on one migration
 
 **Phase 1 (build `2026-11-19l`), no schema change:**
