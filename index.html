@@ -7567,6 +7567,44 @@
                 showToast(`Moved ${groupDefects.length} defect${groupDefects.length === 1 ? '' : 's'} to ${newC.name}${gone}`);
             };
         }
+        // ── Friendly trade word for a contractor's search label ─────────────
+        //  Spiro 2026-12-04: "the regular search between contractor and the
+        //  relevant trade — ie Costas — Plumbers". A sub's `trades` are CH
+        //  line-item names ("Plumber (Material & Labour)", "Sewer & Water Supply
+        //  Costs"), and the FIRST is not always the recognisable one — Costas
+        //  Plumbing's first trade is "Sewer & Water Supply Costs", so the old
+        //  label read "Costas Plumbing — Sewer & Water Supply Costs".
+        //
+        //  So prefer an actual TRADE placeholder name that appears ANYWHERE in
+        //  the sub's trades (longest first, so "Roof Plumber" beats "Plumber").
+        //  Those are the words the team already uses as trades, so the label
+        //  matches the rest of the app and self-adjusts as the trade list
+        //  changes. No known word → the first trade, trimmed to its head
+        //  ("Renderer & External Mouldings" → "Renderer").
+        let _tradeNamesCache = null, _tradeNamesCacheN = -1;
+        function tradePlaceholderNames() {
+            const all = db.getContractors();
+            if (_tradeNamesCacheN !== all.length) {
+                _tradeNamesCache = all.filter(x => x.isTradePlaceholder && x.name)
+                    .map(x => x.name.trim()).filter(Boolean)
+                    .sort((a, b) => b.length - a.length);
+                _tradeNamesCacheN = all.length;
+            }
+            return _tradeNamesCache;
+        }
+        function friendlyTradeOf(c) {
+            if (!c) return '';
+            const raw = (c.trades || '').trim();
+            if (!raw || raw === 'No Trade Assigned') return '';
+            const hay = raw.toLowerCase();
+            for (const t of tradePlaceholderNames()) {
+                if (t && hay.includes(t.toLowerCase())) return t;
+            }
+            const first = raw.split(',')[0].trim();
+            const head = first.split(/\s*[(\-]/)[0].replace(/\s*&.*$/, '').trim();
+            return head || first;
+        }
+
         // Self-contained predictive supplier dropdown for the edit modal (mirrors
         // rvCombo but writes to #de-contractor and isn't tied to BPI review state).
         function defectEditCombo() {
@@ -7577,7 +7615,7 @@
             const options = db.getContractors()
                 .filter(c => !c.isTradePlaceholder || c.isActive !== false)
                 .slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-                .map(c => ({ id: c.id, label: c.name + (!c.isTradePlaceholder && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + c.trades.split(',')[0] : '') }));
+                .map(c => ({ id: c.id, label: c.name + (!c.isTradePlaceholder && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + friendlyTradeOf(c) : '') }));
             const esc = s => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
             const currentLabel = () => { const o = options.find(x => String(x.id) === String(hidden.value)); return o ? o.label : ''; };
             const draw = (q) => {
@@ -8511,21 +8549,65 @@
             return textContent;
         }
 
+        // 📋 Copy to clipboard (Spiro 2026-12-04). Two additions:
+        //   1. A SUBJECT line leads the text — "Defect Report - <Contractor/
+        //      Trade> - <Address>" — so it drops straight into an email the way
+        //      the share-sheet path already does (first line → Subject).
+        //   2. Once it has copied, it OFFERS to mark the copied defects as
+        //      "Booked in" — i.e. Open → Pending — because copying a list to
+        //      send to a trade is, in practice, booking them in. Only Open items
+        //      move; Pending and Completed are left alone. It asks, never
+        //      assumes.
         function copyDefectsToClipboard() {
-            writeToClipboard(generateDefectText(), '📋 Copied to clipboard');
+            const list = currentViewDefects();
+            const subject = copyReportSubject(list);
+            const body = generateDefectText();
+            const text = subject ? subject + '\n\n' + body : body;
+            writeToClipboard(text, '📋 Copied to clipboard', () => offerBookedIn(list));
+        }
+
+        // "Defect Report - <who> - <where>" from the copied set. <who> is the
+        // single contractor/trade when the view is one, else "<n> trades";
+        // <where> the single job's address, else "<n> jobs". A missing part is
+        // dropped rather than left blank, so a fallback "all defects" copy still
+        // reads "Defect Report - <n> trades - <n> jobs".
+        function copyReportSubject(list) {
+            list = list || [];
+            if (!list.length) return 'Defect Report';
+            const names = [...new Set(list.map(d => { const c = db.getContractor(d.contractorId); return c ? c.name : null; }).filter(Boolean))];
+            const addrIds = [...new Set(list.map(d => d.addressId))];
+            const who = names.length === 1 ? names[0] : (names.length ? names.length + ' trades' : '');
+            let where = '';
+            if (addrIds.length === 1) { const a = db.getAddress(addrIds[0]); if (a) where = formatAddress(a); }
+            else if (addrIds.length > 1) where = addrIds.length + ' jobs';
+            return ['Defect Report', who, where].filter(Boolean).join(' - ');
+        }
+
+        // After a copy: offer to book the copied OPEN defects in (Open →
+        // Pending). No Open items → nothing to ask, so stay quiet.
+        function offerBookedIn(list) {
+            const open = (list || []).filter(d => defectStatusOf(d) === 'open');
+            if (!open.length) return;
+            const n = open.length;
+            if (!confirm(`Mark ${n} defect${n === 1 ? '' : 's'} as "Booked in" (Pending)?\n\n`
+                + `They move from Open → Pending. Completed items are left as they are.`)) return;
+            open.forEach(d => db.setDefectStatus(d.id, 'pending'));
+            render(); flushStatus();
+            showToast(`${n} marked Booked in`);
         }
 
         // One clipboard path for the whole app: the async API where it exists,
         // the textarea trick where it doesn't (older iOS, any non-secure
         // context). Both report the same way, so a supervisor always knows it
-        // landed.
-        function writeToClipboard(text, okMsg) {
-            const done = () => showToast(okMsg || '📋 Copied to clipboard');
+        // landed. `after` runs once the copy has SUCCEEDED (never on failure),
+        // on both paths.
+        function writeToClipboard(text, okMsg, after) {
+            const done = () => { showToast(okMsg || '📋 Copied to clipboard'); if (after) { try { after(); } catch (e) {} } };
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(text).then(done)
-                    .catch(() => fallbackCopyToClipboard(text, okMsg));
+                    .catch(() => fallbackCopyToClipboard(text, okMsg, after));
             } else {
-                fallbackCopyToClipboard(text, okMsg);
+                fallbackCopyToClipboard(text, okMsg, after);
             }
         }
 
@@ -8572,22 +8654,25 @@
                 '📋 ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' copied');
         }
 
-        function fallbackCopyToClipboard(text, okMsg) {
+        function fallbackCopyToClipboard(text, okMsg, after) {
             const textarea = document.createElement('textarea');
             textarea.value = text;
             textarea.style.position = 'fixed';
             textarea.style.opacity = '0';
             document.body.appendChild(textarea);
             textarea.select();
-            
+
+            let ok = false;
             try {
                 document.execCommand('copy');
                 showToast(okMsg || '📋 Copied to clipboard');
+                ok = true;
             } catch (err) {
                 showToast('Failed to copy to clipboard', true);
             }
-            
+
             document.body.removeChild(textarea);
+            if (ok && after) { try { after(); } catch (e) {} }
         }
 
         // One defect → a text line ordered "BPI #N (p.P) — Location — item"
@@ -15418,7 +15503,7 @@
                 : !c.isTradePlaceholder);
             const options = kind === 'address'
                 ? scopeAddressesToUser(db.getAddresses()).slice().sort((a, b) => formatAddress(a).localeCompare(formatAddress(b))).map(a => ({ id: a.id, label: formatAddress(a) }))
-                : contractorList().slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(c => ({ id: c.id, label: c.name + (!state.assignByTrade && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + c.trades.split(',')[0] : '') }));
+                : contractorList().slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(c => ({ id: c.id, label: c.name + (!state.assignByTrade && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + friendlyTradeOf(c) : '') }));
             const esc = s => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
             const currentLabel = () => { const o = options.find(x => String(x.id) === String(hidden.value)); return o ? o.label : ''; };
             const draw = (q) => {
@@ -15474,7 +15559,7 @@
             const list = db.getContractors().filter(c => state.assignByTrade
                 ? (c.isTradePlaceholder && c.isActive !== false)
                 : !c.isTradePlaceholder);
-            const labelOf = c => c.name + (!state.assignByTrade && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + c.trades.split(',')[0] : '');
+            const labelOf = c => c.name + (!state.assignByTrade && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + friendlyTradeOf(c) : '');
             const t = norm(typed);
             // exact match on the full label or the bare name
             let hit = list.find(c => norm(labelOf(c)) === t || norm(c.name) === t);
@@ -15653,7 +15738,7 @@
             // typed in the box cannot be matched back to the record it came
             // from: a trade placeholder is its bare name ("Painter"), never
             // "Painter — Painter".
-            const contractorLabel = (cObj ? cObj.name + (!state.assignByTrade && cObj.trades && cObj.trades !== 'No Trade Assigned' ? ' — ' + cObj.trades.split(',')[0] : '') : '').replace(/"/g, '&quot;');
+            const contractorLabel = (cObj ? cObj.name + (!state.assignByTrade && cObj.trades && cObj.trades !== 'No Trade Assigned' ? ' — ' + friendlyTradeOf(cObj) : '') : '').replace(/"/g, '&quot;');
             // Location dropdown: keep the parsed value even when it isn't a preset.
             const locInList = BPI_LOCATIONS.some(l => l === item.location);
             const locEsc = (item.location || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -15748,7 +15833,7 @@
                     const c = db.getContractor(cid); if (!c) return;
                     const input = document.getElementById('rv-contractor-input');
                     const hidden = document.getElementById('rv-contractor');
-                    const label = c.name + (!state.assignByTrade && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + c.trades.split(',')[0] : '');
+                    const label = c.name + (!state.assignByTrade && c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + friendlyTradeOf(c) : '');
                     if (input) input.value = label;
                     if (hidden) hidden.value = cid;
                     const cur = _review.items[_review.index];
@@ -17041,7 +17126,7 @@
             const contrRows = db.getContractors()
                 .filter(c => !c.isTradePlaceholder || preTicked.has(c.id))
                 .slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-                .map(c => `<label class="rb-opt" style="display:flex;align-items:center;gap:8px;padding:5px 6px;font-size:14px;cursor:pointer"><input type="checkbox" class="cr-contr" value="${c.id}" ${preTicked.has(c.id) ? 'checked' : ''} style="width:auto"> ${c.name}${c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + c.trades.split(',')[0] : ''}</label>`).join('');
+                .map(c => `<label class="rb-opt" style="display:flex;align-items:center;gap:8px;padding:5px 6px;font-size:14px;cursor:pointer"><input type="checkbox" class="cr-contr" value="${c.id}" ${preTicked.has(c.id) ? 'checked' : ''} style="width:auto"> ${c.name}${c.trades && c.trades !== 'No Trade Assigned' ? ' — ' + friendlyTradeOf(c) : ''}</label>`).join('');
             const ctxLabel = ctx.addressId ? formatAddress(db.getAddress(ctx.addressId))
                 : (ctx.contractorId ? ((db.getContractor(ctx.contractorId) || {}).name || '')
                 : (ctx.label || (ctxContractorIds.length ? ctxContractorIds.length + ' contractors' : 'All defects')));
@@ -17236,7 +17321,7 @@
         window.isBusyEditing = isBusyEditing;
 
         // Build stamp — keep in step with the sw.js CACHE string on every deploy.
-        const APP_VERSION = '2026-12-04a';
+        const APP_VERSION = '2026-12-04b';
 
         // "Refresh / get latest version" — a manual escape hatch to force the
         // newest deploy (cache-busts the URL) if the auto-update hasn't kicked
@@ -17334,7 +17419,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- bump ?v= on every cloud-sync.js change so phones don't run a stale cached copy -->
-    <script src="cloud-sync.js?v=2026-12-04a"></script>
+    <script src="cloud-sync.js?v=2026-12-04b"></script>
     <!-- Service worker: precaches the app shell so the app OPENS with no signal,
          and auto-applies new versions (reload once when a new worker takes over). -->
     <script>
