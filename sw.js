@@ -13,13 +13,13 @@
  *
  * Bump CACHE (and the cloud-sync ?v= below) whenever the shell changes.
  */
-const CACHE = 'deffixer-shell-2026-11-20a';
+const CACHE = 'deffixer-shell-2026-12-04a';
 
 // Same-origin shell. All of these must exist or install precache will fail.
 const CORE = [
   './',
   './index.html',
-  './cloud-sync.js?v=2026-11-20a',
+  './cloud-sync.js?v=2026-12-04a',
   './manifest.webmanifest',
   './icon.svg',
   './favicon-48.png',
