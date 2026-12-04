@@ -243,8 +243,10 @@ if (singleToc) {
   const pg = await d2.getPage(1);
   const t = (await pg.getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
   console.log('\n--- single-address contents ---\n' + t.slice(0, 400) + '\n---');
-  check('a single-address report says the address in the TITLE, as before',
-    /Summary Of Defects For .*Skylark/.test(t), t.slice(0, 120));
+  // The address now leads the report as the banner's big TITLE (build
+  // 2026-12-04c) rather than in a "Summary Of Defects For …" heading.
+  check('a single-address report shows the address as the banner title',
+    /Lot 2, 16 Skylark Road/.test(t), t.slice(0, 120));
   check('…and does not repeat it as a band over its own rows',
     (t.match(/Lot 2, 16 Skylark Road/g) || []).length === 1,
     String((t.match(/Lot 2, 16 Skylark Road/g) || []).length));
