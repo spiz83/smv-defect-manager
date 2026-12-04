@@ -16492,54 +16492,83 @@
             const ink = (c) => doc.setTextColor(c[0], c[1], c[2]);
 
             // ── header band ──────────────────────────────────────────
-            // Logo LEFT, the report's own details RIGHT (Spiro 2026-09-01).
-            // The mark is navy on white, so it sits on a white card rather than
-            // straight on the navy — which is exactly how the company sets it.
-            // No logo (a dead fetch) falls back to the wordmark in type, so a
-            // report is never blocked on an image.
+            // A two-brand masthead (Spiro 2026-12-04: "make the banner look
+            // awesome, polished — feature this style", with the app splash as
+            // the reference). The COMPANY mark (Creation Homes, navy-on-white
+            // card) and the SOFTWARE mark (EZ Defect Manager — the splash's
+            // light-blue "EZ" tile and stacked "Defect / Manager" wordmark) sit
+            // on the left; the report's own identity — title, date, and an
+            // item-count pill — on the right. It is drawn on a vertical navy
+            // gradient (faked with slices; jsPDF has no gradient fill) finished
+            // with a light-blue hairline. The EZ mark and all type are VECTOR,
+            // so the header prints crisp at any size and never waits on an
+            // image — a dead logo fetch just falls back to the wordmark.
+            //
+            // The old "Status / Address / Contractor" filter line that used to
+            // sit directly under the band is gone (Spiro 2026-12-04: "don't
+            // need this passage directly below the logo") — the status-count
+            // pills below already say what the report contains.
             const logo = await reportLogo();
+            const BLUE = [144, 191, 233];                      // #90BFE9 — splash tile
+            const GTOP = [36, 64, 111], GBOT = [21, 39, 72];   // #24406F → #152748 splash gradient
             const drawBand = (subtitle, count) => {
-                const BAND = 32;
-                fill(NAVY); doc.rect(0, 0, pageW, BAND, 'F');
-                fill(NAVY2); doc.rect(0, BAND, pageW, 1.4, 'F');
+                const BAND = 33;
+                // Vertical gradient, approximated with thin horizontal slices.
+                const slices = 48;
+                for (let i = 0; i < slices; i++) {
+                    const t = i / (slices - 1);
+                    fill([0, 1, 2].map(k => Math.round(GTOP[k] + (GBOT[k] - GTOP[k]) * t)));
+                    doc.rect(0, (BAND / slices) * i, pageW, BAND / slices + 0.35, 'F');
+                }
+                fill(BLUE); doc.rect(0, BAND, pageW, 1.2, 'F');  // light-blue accent hairline
+
+                // ── LEFT: company logo on a white card ──
+                let x = M;
                 if (logo) {
-                    const lw = 46, lh = lw * (LOGO_H / LOGO_W);      // keep the aspect
-                    const cardW = lw + 8, cardH = lh + 7;
-                    const cx = M, cy = (BAND - cardH) / 2;
-                    fill([255, 255, 255]); doc.roundedRect(cx, cy, cardW, cardH, 2.4, 2.4, 'F');
-                    try { doc.addImage(logo, 'PNG', cx + 4, cy + 3.5, lw, lh); } catch (e) {}
+                    const lw = 36, lh = lw * (LOGO_H / LOGO_W);  // keep the aspect
+                    const cardW = lw + 7, cardH = lh + 6;
+                    const cy = (BAND - cardH) / 2;
+                    fill([255, 255, 255]); doc.roundedRect(x, cy, cardW, cardH, 2.4, 2.4, 'F');
+                    try { doc.addImage(logo, 'PNG', x + 3.5, cy + 3, lw, lh); } catch (e) {}
+                    x += cardW + 7.5;
                 } else {
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); ink([255, 255, 255]);
-                    doc.text('CREATION HOMES', M, 18);
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); ink([255, 255, 255]);
+                    doc.text('CREATION HOMES', x, 18); x += 58;
                 }
+
+                // ── LEFT: software mark — EZ tile + "Defect / Manager" ──
+                const ES = 12.5, ety = (BAND - ES) / 2;
+                fill(BLUE); doc.roundedRect(x, ety, ES, ES, 2.9, 2.9, 'F');
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(14); ink(GBOT);
+                doc.text('EZ', x + ES / 2, ety + ES / 2 + 1.9, { align: 'center' });
+                const wx = x + ES + 3.6;
+                ink([255, 255, 255]); doc.setFontSize(13);
+                doc.setFont('helvetica', 'bold');   doc.text('Defect',  wx, BAND / 2 - 0.4);
+                doc.setFont('helvetica', 'normal');  doc.text('Manager', wx, BAND / 2 + 4.9);
+
+                // ── RIGHT: report title, date, item-count pill ──
                 doc.setFont('helvetica', 'bold'); doc.setFontSize(17); ink([255, 255, 255]);
+                doc.setCharSpace(0.4);
                 doc.text('DEFECT REPORT', pageW - M, 13.5, { align: 'right' });
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(9); ink([198, 209, 230]);
-                doc.text(niceDate, pageW - M, 20, { align: 'right' });
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(11); ink([255, 255, 255]);
-                doc.text(count, pageW - M, 27, { align: 'right' });
+                doc.setCharSpace(0);
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(9); ink([191, 206, 230]);
+                doc.text(niceDate, pageW - M, 19.6, { align: 'right' });
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+                const ctxt = (count || '').toUpperCase();
+                const pw = doc.getTextWidth(ctxt) + 8, ph = 6.6, pxp = pageW - M - pw, pyp = 22.2;
+                fill(BLUE); doc.roundedRect(pxp, pyp, pw, ph, 1.8, 1.8, 'F');
+                ink(GBOT); doc.text(ctxt, pxp + pw / 2, pyp + 4.5, { align: 'center' });
+
+                // Optional band subtitle (e.g. "Contents"), muted, lower-left.
                 if (subtitle) {
-                    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); ink([186, 199, 224]);
-                    doc.text(subtitle, M, BAND - 3);
+                    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); ink([150, 168, 200]);
+                    doc.text(subtitle, M, BAND - 2.4);
                 }
-                return BAND + 1.4;
+                return BAND + 1.2;
             };
             drawBand('', list.length + (list.length === 1 ? ' defect' : ' defects'));
 
-            let y = 44;
-
-            // ── filter summary line ──────────────────────────────────
-            const parts = [];
-            if (opts.statuses && opts.statuses.length) parts.push('Status: ' + opts.statuses.join(', '));
-            if (opts.addressIds && opts.addressIds.length) parts.push('Address: ' + opts.addressIds.map(id => formatAddress(db.getAddress(id))).join('; '));
-            if (opts.contractorIds && opts.contractorIds.length) parts.push('Contractor: ' + opts.contractorIds.map(id => { const c = db.getContractor(id); return c ? c.name : ''; }).filter(Boolean).join('; '));
-            if (opts.tradeIds && opts.tradeIds.length) parts.push('Trades: ' + opts.tradeIds.map(id => { const t = db.data.trades.find(x => x.id === id); return t ? t.name : ''; }).filter(Boolean).join(', '));
-            if (opts.from || opts.to) parts.push('Dates: ' + (opts.from || '…') + ' → ' + (opts.to || '…'));
-            if (parts.length) {
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(9); ink(MUTE);
-                const ft = doc.splitTextToSize(parts.join('     ·     '), contentW);
-                doc.text(ft, M, y); y += ft.length * 4 + 3;
-            }
+            let y = 42;
 
             // ── status summary pills ─────────────────────────────────
             const counts = { open: 0, pending: 0, completed: 0 };
@@ -17207,7 +17236,7 @@
         window.isBusyEditing = isBusyEditing;
 
         // Build stamp — keep in step with the sw.js CACHE string on every deploy.
-        const APP_VERSION = '2026-11-20a';
+        const APP_VERSION = '2026-12-04a';
 
         // "Refresh / get latest version" — a manual escape hatch to force the
         // newest deploy (cache-busts the URL) if the auto-update hasn't kicked
@@ -17305,7 +17334,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- bump ?v= on every cloud-sync.js change so phones don't run a stale cached copy -->
-    <script src="cloud-sync.js?v=2026-11-20a"></script>
+    <script src="cloud-sync.js?v=2026-12-04a"></script>
     <!-- Service worker: precaches the app shell so the app OPENS with no signal,
          and auto-applies new versions (reload once when a new worker takes over). -->
     <script>
