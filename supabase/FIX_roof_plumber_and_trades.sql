@@ -77,20 +77,49 @@ where not exists (
 
 
 -- ---------------------------------------------------------------------
--- STEP 2 — MOVE a mis-filed trade into the "Trades" section.
---   For each name STEP 0c returned that really IS a trade, flip its flag.
---   Replace 'EXACT NAME FROM 0c' with the name spelled exactly as 0c shows
---   it, and run ONE statement at a time so you see "UPDATE 1" each time.
--- ---------------------------------------------------------------------
--- update public.dm_contractors
--- set is_trade_placeholder = true
--- where is_trade_placeholder is not true
---   and name = 'EXACT NAME FROM 0c';
+-- STEP 2 — MOVE mis-filed trades into the "Trades" section, SAFELY.
 --
--- UNDO (puts it back under Contractors):
---   update public.dm_contractors
---   set is_trade_placeholder = false
---   where is_trade_placeholder is true and name = 'EXACT NAME FROM 0c';
+--   Rather than ask you to type names, this targets only rows whose name is
+--   EXACTLY one of the app's known trade words (a contractor literally called
+--   "Bricklayer", "Renderer", …) AND that isn't already a trade. A real
+--   company ("ARV Plumbing", "Costas Plumbing") is NOT a bare trade word, so
+--   it is left alone. Edit the list below if your trade words differ.
+--
+--   2a PREVIEW first — this SELECT shows exactly what 2b will change. If a row
+--   here is actually a real company, delete its word from the list in 2b.
+-- ---------------------------------------------------------------------
+with trade_words(w) as (values
+  ('painter'),('carpenter'),('cleaner'),('caulker'),('supervisor'),('plumber'),
+  ('roof plumber'),('electrician'),('bricklayer'),('brick cleaner'),
+  ('site cleaner'),('renderer'),('tiler'),('plasterer'),('glazier'),
+  ('waterproofer'),('landscaper'),('concreter'),('drainer')
+)
+select c.id, c.legacy_id, c.name
+from public.dm_contractors c
+join trade_words t on lower(trim(c.name)) = t.w
+where c.is_trade_placeholder is not true
+  and lower(trim(c.name)) not in (
+    select lower(trim(name)) from public.dm_contractors where is_trade_placeholder is true
+  )
+order by c.name;
+
+-- 2b APPLY — same WHERE as the preview, so it flips exactly those rows. The
+--    "not in (existing placeholders)" guard means it never creates a duplicate
+--    trade. Returns the number of rows moved.
+update public.dm_contractors c
+set is_trade_placeholder = true
+where c.is_trade_placeholder is not true
+  and lower(trim(c.name)) in (
+    'painter','carpenter','cleaner','caulker','supervisor','plumber','roof plumber',
+    'electrician','bricklayer','brick cleaner','site cleaner','renderer','tiler',
+    'plasterer','glazier','waterproofer','landscaper','concreter','drainer'
+  )
+  and lower(trim(c.name)) not in (
+    select lower(trim(name)) from public.dm_contractors where is_trade_placeholder is true
+  );
+-- UNDO STEP 2 (put any you flipped back under Contractors — name them):
+--   update public.dm_contractors set is_trade_placeholder = false
+--   where is_trade_placeholder is true and name in ('Bricklayer', 'Renderer');  -- etc.
 
 -- The reverse case — a real sub wrongly flagged as a Trade (it showed up in
 -- STEP 0a but is actually a company) — is the same flip the other way:
