@@ -13,6 +13,21 @@ second editor anywhere would be the mistake.
 
 # Next Steps / Handover
 
+## ✓ Completed items grouped by trade on the address screen — build `2026-12-19a` (SHIPPED)
+
+Spiro: "in the completed tab I still want separation of what task / contractor
+it relates to similar to the open and pending sections". `renderViewDefectsAddress`
+used to list every completed defect in one flat "✓ Completed (N)" section. It now
+renders a `.completed-divider` "✓ Completed (N)" followed by one
+`.contractor-section` per contractor/trade (header = name + count, tap → that
+contractor's view; null contractor → "Unassigned"), mirroring the Open/Pending
+groups and the contractor view's existing completed-by-address split. Completed
+groups deliberately carry no send/reassign buttons (nothing to send a supplier for
+finished work). Test: `tests/completedgroups.mjs` (fails 6/8 on the old markup).
+
+**Still pending from 2026-12-04:** Spiro to run `supabase/FIX_roof_plumber_and_trades.sql`
+in the Supabase SQL editor (Roof Plumber trade + mis-filed trades).
+
 ## 🎨 Report banner + clipboard/search batch — builds `2026-12-04a`…`c` (SHIPPED)
 
 Three deploys, all live on Vercel and hashed byte-identical to the tested tree.
